@@ -110,6 +110,38 @@ Gitee supports two webhook authentication modes, selected by whether the `X-Gite
 
 Configure the mode on the Gitee webhook settings page. Signature mode is recommended because it prevents replay attacks.
 
+[[webhook-validation-endpoint-path]]
+=== Customizing the Endpoint Path
+
+By default the `/monitor` endpoint, and the validation filter that protects it, are served at `/monitor`.
+Set `spring.cloud.config.server.monitor.endpoint.path` to serve them under a prefix.
+For example, with `spring.cloud.config.server.monitor.endpoint.path=/hooks`, webhooks are sent to `/hooks/monitor`.
+(The older `spring.cloud.config.monitor.endpoint.path` property is deprecated, but still honored.)
+
+If you move the `DispatcherServlet` by setting `spring.mvc.servlet.path`, the validation filter follows it automatically.
+For example, with `spring.mvc.servlet.path=/api` and `spring.cloud.config.server.monitor.endpoint.path=/hooks`, webhooks are sent to `/api/hooks/monitor`.
+
+If you register the `DispatcherServlet` under a different path without using `spring.mvc.servlet.path` (for example, by defining your own `DispatcherServletRegistrationBean`), the Config Server cannot detect the change, and the validation filter would not be applied to the endpoint.
+
+IMPORTANT: In that case, the `/monitor` endpoint accepts unauthenticated requests until you register the validation filter under the correct path yourself.
+To do so, disable the auto-configured filter with `spring.cloud.config.server.monitor.validation-filter-enabled=false` and register your own `WebhookValidatorFilter` using the full path the endpoint is served at, including the servlet path:
+
+[source,java]
+----
+@Bean
+public FilterRegistrationBean<WebhookValidatorFilter> webhookValidatorFilter(List<WebhookRequestValidator> validators) {
+	FilterRegistrationBean<WebhookValidatorFilter> registration = new FilterRegistrationBean<>(
+			new WebhookValidatorFilter(validators));
+	// Full path of the endpoint: <servlet path><endpoint path>/monitor
+	registration.addUrlPatterns("/custom-servlet-path/monitor");
+	// Run before Spring Security so invalid requests are rejected first
+	registration.setOrder(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 1);
+	return registration;
+}
+----
+
+After changing any of these paths, send an unsigned request to the endpoint and confirm that it is rejected with HTTP 403.
+
 [[disabling-webhook-validation]]
 === Disabling Webhook Validation
 

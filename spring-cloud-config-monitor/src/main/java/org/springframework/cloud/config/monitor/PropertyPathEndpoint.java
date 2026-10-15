@@ -47,9 +47,13 @@ import org.springframework.web.bind.annotation.RestController;
  *
  */
 @RestController
-@RequestMapping(
-		path = "${spring.cloud.config.server.monitor.endpoint.path:${spring.cloud.config.monitor.endpoint.path:}}/monitor")
+@RequestMapping(path = PropertyPathEndpoint.MONITOR_PATH)
 public class PropertyPathEndpoint implements ApplicationEventPublisherAware {
+
+	/**
+	 * Placeholder expression for the path this endpoint is served under.
+	 */
+	static final String MONITOR_PATH = "${spring.cloud.config.server.monitor.endpoint.path:${spring.cloud.config.monitor.endpoint.path:}}/monitor";
 
 	private static Log log = LogFactory.getLog(PropertyPathEndpoint.class);
 

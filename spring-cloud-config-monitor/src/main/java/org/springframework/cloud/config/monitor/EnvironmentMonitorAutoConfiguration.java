@@ -33,7 +33,6 @@ import org.springframework.cloud.bus.BusProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.util.StringUtils;
 
 /**
  * @author Dave Syer
@@ -47,19 +46,14 @@ import org.springframework.util.StringUtils;
 public class EnvironmentMonitorAutoConfiguration {
 
 	private static FilterRegistrationBean<WebhookValidatorFilter> createRegistrationBean(
-			MonitorConfigurationProperties properties, List<WebhookRequestValidator> validators,
-			String monitorEndpointPath) {
+			List<WebhookRequestValidator> validators, String servletPath, String monitorPath) {
 		FilterRegistrationBean<WebhookValidatorFilter> registrationBean = new FilterRegistrationBean<>();
 		registrationBean.setFilter(new WebhookValidatorFilter(validators));
-		// There was a bug in the PropertyPathEndpoint where the property used to set
-		// the path was missing "server" in the prefix
-		// To avoid breaking existing installations we will use the old property if it
-		// is set
-		// That property is deprecated and will be removed in a future release, at
-		// which point we can remove this
-		String path = StringUtils.hasText(monitorEndpointPath) ? monitorEndpointPath
-				: properties.getEndpoint().getPath();
-		registrationBean.addUrlPatterns(path);
+		// The endpoint is mapped relative to the DispatcherServlet, but filter URL
+		// patterns are matched against the full path, so the servlet path (which Spring
+		// Boot defaults to "/") has to be prepended
+		String prefix = servletPath.endsWith("/") ? servletPath.substring(0, servletPath.length() - 1) : servletPath;
+		registrationBean.addUrlPatterns(prefix + monitorPath);
 		return registrationBean;
 	}
 
@@ -223,10 +217,10 @@ public class EnvironmentMonitorAutoConfiguration {
 		@ConditionalOnProperty(value = "spring.cloud.config.server.monitor.validation-filter-enabled",
 				havingValue = "true", matchIfMissing = true)
 		public FilterRegistrationBean<WebhookValidatorFilter> webhookValidatorFilter(
-				MonitorConfigurationProperties properties, List<WebhookRequestValidator> validators,
-				@Value("${spring.cloud.config.monitor.endpoint.path:}") String monitorEndpointPath) {
-			FilterRegistrationBean<WebhookValidatorFilter> registrationBean = createRegistrationBean(properties,
-					validators, monitorEndpointPath);
+				List<WebhookRequestValidator> validators, @Value("${spring.mvc.servlet.path:}") String servletPath,
+				@Value(PropertyPathEndpoint.MONITOR_PATH) String monitorPath) {
+			FilterRegistrationBean<WebhookValidatorFilter> registrationBean = createRegistrationBean(validators,
+					servletPath, monitorPath);
 			// Run before Spring Security so invalid requests are rejected before the
 			// security filter chain processes them, and so the body is buffered before
 			// any filter can consume it.
@@ -244,9 +238,9 @@ public class EnvironmentMonitorAutoConfiguration {
 		@ConditionalOnProperty(value = "spring.cloud.config.server.monitor.validation-filter-enabled",
 				havingValue = "true", matchIfMissing = true)
 		public FilterRegistrationBean<WebhookValidatorFilter> webhookValidatorFilter(
-				MonitorConfigurationProperties properties, List<WebhookRequestValidator> validators,
-				@Value("${spring.cloud.config.monitor.endpoint.path:}") String monitorEndpointPath) {
-			return createRegistrationBean(properties, validators, monitorEndpointPath);
+				List<WebhookRequestValidator> validators, @Value("${spring.mvc.servlet.path:}") String servletPath,
+				@Value(PropertyPathEndpoint.MONITOR_PATH) String monitorPath) {
+			return createRegistrationBean(validators, servletPath, monitorPath);
 		}
 
 	}

@@ -16,6 +16,7 @@
 
 package org.springframework.cloud.config.monitor;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -31,6 +32,8 @@ import org.springframework.cloud.bus.BusProperties;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +63,52 @@ class WebhookValidationAutoConfigurationTests {
 			FilterRegistrationBean<?> registration = (FilterRegistrationBean<?>) context
 				.getBean("webhookValidatorFilter");
 			assertThat(registration.getOrder()).isEqualTo(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 1);
+		}
+	}
+
+	@Test
+	void filterRegisteredUnderDefaultMonitorPath() {
+		try (ConfigurableApplicationContext context = context()) {
+			assertThat(urlPatterns(context)).containsExactly("/monitor");
+		}
+	}
+
+	@Test
+	void filterRegisteredUnderConfiguredEndpointPathPrefix() {
+		try (ConfigurableApplicationContext context = context(
+				"spring.cloud.config.server.monitor.endpoint.path=/hooks")) {
+			assertThat(urlPatterns(context)).containsExactly("/hooks/monitor");
+		}
+	}
+
+	@Test
+	void filterRegisteredUnderDeprecatedEndpointPathPrefix() {
+		try (ConfigurableApplicationContext context = context("spring.cloud.config.monitor.endpoint.path=/hooks")) {
+			assertThat(urlPatterns(context)).containsExactly("/hooks/monitor");
+		}
+	}
+
+	@Test
+	void filterPathMatchesPropertyPathEndpointMapping() {
+		try (ConfigurableApplicationContext context = context("spring.cloud.config.server.monitor.endpoint.path=/hooks",
+				"spring.cloud.config.monitor.endpoint.path=/legacy")) {
+			assertThat(urlPatterns(context)).containsExactly("/hooks/monitor");
+		}
+	}
+
+	@Test
+	void filterRegisteredUnderEndpointPathPrefixFromEnvironmentVariable() {
+		try (ConfigurableApplicationContext context = contextWithEnvironmentVariables(
+				Map.of("SPRING_CLOUD_CONFIG_SERVER_MONITOR_ENDPOINT_PATH", "/hooks"))) {
+			assertThat(urlPatterns(context)).containsExactly("/hooks/monitor");
+		}
+	}
+
+	@Test
+	void filterRegisteredUnderDeprecatedEndpointPathPrefixFromEnvironmentVariable() {
+		try (ConfigurableApplicationContext context = contextWithEnvironmentVariables(
+				Map.of("SPRING_CLOUD_CONFIG_MONITOR_ENDPOINT_PATH", "/hooks"))) {
+			assertThat(urlPatterns(context)).containsExactly("/hooks/monitor");
 		}
 	}
 
@@ -282,6 +331,25 @@ class WebhookValidationAutoConfigurationTests {
 				PropertyPlaceholderAutoConfiguration.class)
 			.properties(all)
 			.run();
+	}
+
+	private static ConfigurableApplicationContext contextWithEnvironmentVariables(Map<String, Object> variables) {
+		// Replace the systemEnvironment property source with one containing the given
+		// variables, which applies the same name mapping as real environment variables
+		return new SpringApplicationBuilder(BusConfig.class, EnvironmentMonitorAutoConfiguration.class,
+				TomcatServletWebServerAutoConfiguration.class, ServerProperties.class,
+				PropertyPlaceholderAutoConfiguration.class)
+			.properties("server.port=-1")
+			.initializers(ctx -> ctx.getEnvironment()
+				.getPropertySources()
+				.replace(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+						new SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+								variables)))
+			.run();
+	}
+
+	private static Collection<String> urlPatterns(ConfigurableApplicationContext context) {
+		return ((FilterRegistrationBean<?>) context.getBean("webhookValidatorFilter")).getUrlPatterns();
 	}
 
 	private static WebhookValidatorFilter webhookValidatorFilter(ConfigurableApplicationContext context) {
