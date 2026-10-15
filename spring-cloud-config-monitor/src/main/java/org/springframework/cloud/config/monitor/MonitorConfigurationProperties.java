@@ -168,7 +168,7 @@ public class MonitorConfigurationProperties {
 
 	public static class Endpoint {
 
-		private String path = "/monitor";
+		private String path = "";
 
 		public String getPath() {
 			return path;
