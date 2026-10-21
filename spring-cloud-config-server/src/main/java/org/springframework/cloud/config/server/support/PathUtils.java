@@ -136,7 +136,44 @@ public abstract class PathUtils {
 			logger.warn("Location contains wildcard character");
 			return true;
 		}
+		if (containsControlCharacter(location)) {
+			logger.warn("Location contains control character");
+			return true;
+		}
 		return false;
+	}
+
+	private static boolean containsControlCharacter(String value) {
+		for (int i = 0; i < value.length(); i++) {
+			if (isControlCharacter(value.charAt(i))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isControlCharacter(char c) {
+		// ISO control characters (C0, DEL and C1) plus the Unicode line and paragraph
+		// separators, which some log viewers render as line breaks
+		return Character.isISOControl(c) || c == '\u2028' || c == '\u2029';
+	}
+
+	/**
+	 * Replace any control characters in the given value so it can be safely included in a
+	 * log message without allowing log forging.
+	 * @param value the value to sanitize
+	 * @return the sanitized value, or {@code null} if the value was {@code null}
+	 */
+	public static String sanitizeForLog(String value) {
+		if (value == null || !containsControlCharacter(value)) {
+			return value;
+		}
+		StringBuilder sb = new StringBuilder(value.length());
+		for (int i = 0; i < value.length(); i++) {
+			char c = value.charAt(i);
+			sb.append(isControlCharacter(c) ? '_' : c);
+		}
+		return sb.toString();
 	}
 
 	/**

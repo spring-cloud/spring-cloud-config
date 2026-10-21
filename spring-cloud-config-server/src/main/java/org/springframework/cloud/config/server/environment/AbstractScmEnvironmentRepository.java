@@ -31,6 +31,8 @@ import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.util.StringUtils;
 
+import static org.springframework.cloud.config.server.support.PathUtils.sanitizeForLog;
+
 /**
  * @author Dave Syer
  *
@@ -103,8 +105,8 @@ public abstract class AbstractScmEnvironmentRepository extends AbstractScmAccess
 				environment.setVersion(concat(e.getVersion(), environment.getVersion()));
 			}
 			catch (Exception e) {
-				logger.warn("Could not find label " + l + " for application " + application + " and profile " + profile,
-						e);
+				logger.warn("Could not find label " + sanitizeForLog(l) + " for application "
+						+ sanitizeForLog(application) + " and profile " + sanitizeForLog(profile), e);
 				if (labels.size() == 1 || !this.isContinueOnMultipleLabelFailure) {
 					throw e;
 				}

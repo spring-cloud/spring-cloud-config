@@ -19,8 +19,11 @@ package org.springframework.cloud.config.server.encryption;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.cloud.config.server.environment.InvalidEnvironmentRequestException;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.encrypt.Encryptors;
@@ -40,6 +43,7 @@ import static org.mockito.Mockito.when;
  * @author Dave Syer
  *
  */
+@ExtendWith(OutputCaptureExtension.class)
 public class EncryptionControllerTests {
 
 	private EncryptionController controller = new EncryptionController(
@@ -267,6 +271,29 @@ public class EncryptionControllerTests {
 		assertThatThrownBy(() -> this.controller.decrypt("app%3F", "default", "hello", MediaType.TEXT_PLAIN))
 			.isInstanceOf(InvalidEnvironmentRequestException.class)
 			.hasMessageContaining("Invalid request");
+	}
+
+	@Test
+	public void nameWithControlCharacter() {
+		this.controller = new EncryptionController(new SingleTextEncryptorLocator(new RsaSecretEncryptor()));
+		assertThatThrownBy(() -> this.controller.getPublicKey("app\nINFO", "default"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class)
+			.hasMessageContaining("Invalid request");
+		assertThatThrownBy(() -> this.controller.encrypt("app%0AINFO", "default", "hello", MediaType.TEXT_PLAIN))
+			.isInstanceOf(InvalidEnvironmentRequestException.class)
+			.hasMessageContaining("Invalid request");
+		assertThatThrownBy(() -> this.controller.decrypt("app%0D%0AINFO", "default", "hello", MediaType.TEXT_PLAIN))
+			.isInstanceOf(InvalidEnvironmentRequestException.class)
+			.hasMessageContaining("Invalid request");
+	}
+
+	@Test
+	public void decryptFailureDoesNotLogData(CapturedOutput output) {
+		this.controller = new EncryptionController(new SingleTextEncryptorLocator(new RsaSecretEncryptor()));
+		assertThatExceptionOfType(InvalidCipherException.class).isThrownBy(
+				() -> this.controller.decrypt("app", "default", "notacipher\nINFO forged", MediaType.TEXT_PLAIN));
+		assertThat(output).contains("Cannot decrypt data for key:app").doesNotContain("notacipher");
+		assertThat(output.getOut().lines()).noneMatch(line -> line.startsWith("INFO forged"));
 	}
 
 }

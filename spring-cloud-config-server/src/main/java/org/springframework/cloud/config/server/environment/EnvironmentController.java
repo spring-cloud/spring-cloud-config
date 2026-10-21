@@ -56,6 +56,7 @@ import static org.springframework.cloud.config.server.support.EnvironmentPropert
 import static org.springframework.cloud.config.server.support.EnvironmentPropertySource.resolvePlaceholders;
 import static org.springframework.cloud.config.server.support.PathUtils.isInvalidEncodedLocation;
 import static org.springframework.cloud.config.server.support.PathUtils.isInvalidProfiles;
+import static org.springframework.cloud.config.server.support.PathUtils.sanitizeForLog;
 
 /**
  * @author Dave Syer
@@ -175,7 +176,7 @@ public class EnvironmentController {
 		}
 		catch (Exception e) {
 			LOG.warn(String.format("Error getting the Environment with name=%s profiles=%s label=%s includeOrigin=%b",
-					name, profiles, label, includeOrigin), e);
+					sanitizeForLog(name), sanitizeForLog(profiles), sanitizeForLog(label), includeOrigin), e);
 			throw e;
 		}
 	}

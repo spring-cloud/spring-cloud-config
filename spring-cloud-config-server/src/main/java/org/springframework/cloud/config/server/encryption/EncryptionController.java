@@ -46,6 +46,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static org.springframework.cloud.config.server.support.PathUtils.isInvalidEncodedLocation;
 import static org.springframework.cloud.config.server.support.PathUtils.isInvalidProfiles;
+import static org.springframework.cloud.config.server.support.PathUtils.sanitizeForLog;
 
 /**
  * @author Dave Syer
@@ -142,7 +143,7 @@ public class EncryptionController {
 		}
 		catch (IllegalArgumentException | IllegalStateException e) {
 			if (logger.isErrorEnabled()) {
-				logger.error("Cannot decrypt key:" + name + ", value:" + data
+				logger.error("Cannot decrypt data for key:" + sanitizeForLog(name)
 						+ ", Please verify if encrypt.key is set correctly", e);
 			}
 			throw new InvalidCipherException();

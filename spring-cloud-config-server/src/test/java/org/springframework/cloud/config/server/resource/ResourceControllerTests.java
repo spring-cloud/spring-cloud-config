@@ -435,6 +435,24 @@ public class ResourceControllerTests {
 	}
 
 	@Test
+	public void controlCharacterTests() {
+		assertThatThrownBy(() -> this.controller.retrieve("dev\nINFO", "bar", "label", "foo.txt", true, "UTF-8"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThatThrownBy(() -> this.controller.retrieve("dev%0AINFO", "bar", "label", "foo.txt", true, "UTF-8"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThatThrownBy(() -> this.controller.retrieve("dev", "bar", "label%0AINFO", "foo.txt", true, "UTF-8"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThatThrownBy(() -> this.controller.retrieve("dev", "bar", "label", "foo%0A.txt", true, "UTF-8"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThatThrownBy(() -> this.controller.binary("dev\nINFO", "bar", "label", "foo.txt"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThatThrownBy(() -> this.controller.binary("dev", "bar", "label%0D%0AINFO", "foo.txt"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThatThrownBy(() -> this.controller.binary("dev", "bar", "label", "foo\n.txt"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+	}
+
+	@Test
 	public void invalidProfileTests() {
 		assertThatThrownBy(
 				() -> this.controller.retrieve("application", "bar,..,foo", "label", "template.json", true, "UTF-8"))
