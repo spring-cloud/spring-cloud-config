@@ -56,6 +56,7 @@ import org.springframework.util.PathMatcher;
 import org.springframework.util.StringUtils;
 
 import static org.springframework.cloud.config.server.environment.AwsS3EnvironmentRepository.PATH_SEPARATOR;
+import static org.springframework.cloud.config.server.support.PathUtils.sanitizeForLog;
 
 /**
  * @author Clay McCoy
@@ -224,12 +225,13 @@ public class AwsS3EnvironmentRepository implements EnvironmentRepository, Ordere
 			configFiles.add(configFile);
 		}
 		catch (IllegalStateException e) {
-			LOG.warn("Could not read YAML file using application <" + application + "> label <" + label + ">.", e);
+			LOG.warn("Could not read YAML file using application <" + sanitizeForLog(application) + "> label <"
+					+ sanitizeForLog(label) + ">.", e);
 		}
 		catch (Exception e) {
 			if (LOG.isDebugEnabled()) {
 				LOG.debug("Did not find negated profile yaml document in non-profile specific file using application <"
-						+ application + "> label <" + label + ">.");
+						+ sanitizeForLog(application) + "> label <" + sanitizeForLog(label) + ">.");
 			}
 		}
 		return configFiles;
@@ -510,7 +512,8 @@ public class AwsS3EnvironmentRepository implements EnvironmentRepository, Ordere
 			catch (Exception e) {
 				if (LOG.isDebugEnabled()) {
 					LOG.debug("Did not find specific yaml document in non-profile specific file using application <"
-							+ application + "> profile <" + profile + "> label <" + label + ">.");
+							+ sanitizeForLog(application) + "> profile <" + sanitizeForLog(profile) + "> label <"
+							+ sanitizeForLog(label) + ">.");
 				}
 			}
 		}
@@ -549,7 +552,8 @@ public class AwsS3EnvironmentRepository implements EnvironmentRepository, Ordere
 
 	private S3ConfigFile getS3PropertiesOrJsonConfigFile(String application, String profile, String label) {
 		if (LOG.isDebugEnabled()) {
-			LOG.debug("Getting S3 config file for " + application + " " + profile + " " + label);
+			LOG.debug("Getting S3 config file for " + sanitizeForLog(application) + " " + sanitizeForLog(profile) + " "
+					+ sanitizeForLog(label));
 		}
 		try {
 			return new PropertyS3ConfigFile(application, profile, label, bucketName, useApplicationAsDirectory,
@@ -557,8 +561,9 @@ public class AwsS3EnvironmentRepository implements EnvironmentRepository, Ordere
 		}
 		catch (Exception propertyException) {
 			if (LOG.isDebugEnabled()) {
-				LOG.debug("Did not find properties file using application <" + application + "> profile <" + profile
-						+ "> label <" + label + ">. Trying json extension", propertyException);
+				LOG.debug("Did not find properties file using application <" + sanitizeForLog(application)
+						+ "> profile <" + sanitizeForLog(profile) + "> label <" + sanitizeForLog(label)
+						+ ">. Trying json extension", propertyException);
 			}
 			try {
 				return new JsonS3ConfigFile(application, profile, label, bucketName, useApplicationAsDirectory,
@@ -566,8 +571,9 @@ public class AwsS3EnvironmentRepository implements EnvironmentRepository, Ordere
 			}
 			catch (Exception jsonException) {
 				if (LOG.isDebugEnabled()) {
-					LOG.debug("Did not find json file using application <" + application + "> profile <" + profile
-							+ "> label <" + label + ">. Trying yaml extension", jsonException);
+					LOG.debug("Did not find json file using application <" + sanitizeForLog(application) + "> profile <"
+							+ sanitizeForLog(profile) + "> label <" + sanitizeForLog(label)
+							+ ">. Trying yaml extension", jsonException);
 				}
 				return null;
 			}

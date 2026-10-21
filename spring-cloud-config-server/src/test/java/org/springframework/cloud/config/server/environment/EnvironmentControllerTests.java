@@ -28,10 +28,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.yaml.snakeyaml.Yaml;
 
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.cloud.config.environment.Environment;
 import org.springframework.cloud.config.environment.PropertySource;
 import org.springframework.http.MediaType;
@@ -60,6 +63,7 @@ import static org.mockito.Mockito.when;
  * @author Ian Bondoc
  * @author Henning Pöttker
  */
+@ExtendWith(OutputCaptureExtension.class)
 class EnvironmentControllerTests {
 
 	private final EnvironmentRepository repository = mock(EnvironmentRepository.class);
@@ -855,6 +859,43 @@ class EnvironmentControllerTests {
 			.isInstanceOf(InvalidEnvironmentRequestException.class);
 		assertThatThrownBy(() -> this.controller.labelled("application", "bar%2Ffoo", "label"))
 			.isInstanceOf(InvalidEnvironmentRequestException.class);
+	}
+
+	@Test
+	public void nameWithControlCharacter() {
+		assertThatThrownBy(() -> this.controller.labelled("foo\nINFO forged", "bar", "mylabel"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThatThrownBy(() -> this.controller.labelled("foo%0AINFO%20forged", "bar", "mylabel"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThatThrownBy(() -> this.controller.labelled("foo%0D%0AINFO%20forged", "bar", "mylabel"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+	}
+
+	@Test
+	public void labelWithControlCharacter() {
+		assertThatThrownBy(() -> this.controller.labelled("foo", "bar", "my\nlabel"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThatThrownBy(() -> this.controller.labelled("foo", "bar", "my%0Alabel"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+	}
+
+	@Test
+	public void profileWithControlCharacter() {
+		assertThatThrownBy(() -> this.controller.labelled("foo", "bar\nINFO", "mylabel"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThatThrownBy(() -> this.controller.labelled("foo", "bar%0AINFO", "mylabel"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+	}
+
+	@Test
+	public void invalidRequestLogIsSanitized(CapturedOutput output) {
+		assertThatThrownBy(() -> this.controller.labelled("foo\nINFO forged name", "bar\nINFO forged profile",
+				"my\nINFO forged label"))
+			.isInstanceOf(InvalidEnvironmentRequestException.class);
+		assertThat(output).contains("name=foo_INFO forged name")
+			.contains("profiles=bar_INFO forged profile")
+			.contains("label=my_INFO forged label");
+		assertThat(output.getOut().lines()).noneMatch(line -> line.startsWith("INFO forged"));
 	}
 
 	@Test
