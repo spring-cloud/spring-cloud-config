@@ -80,9 +80,15 @@ public class EnvironmentControllerBenchmarks {
 	private static final String[] SEGMENTS = { "server", "spring", "datasource", "cache", "client", "timeout", "url",
 			"pool", "retry", "feature", "endpoint", "auth", "metrics", "tags", "limits" };
 
+	/**
+	 * Shape of the configuration property.
+	 */
 	@Param({ "flat", "dotted", "mixed" })
 	public String shape;
 
+	/**
+	 * How many keys to use.
+	 */
 	@Param({ "2000", "20000" })
 	public int keys;
 
