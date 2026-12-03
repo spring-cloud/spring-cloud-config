@@ -80,7 +80,7 @@ public class EnvironmentControllerBenchmarks {
 	private static final String[] SEGMENTS = { "server", "spring", "datasource", "cache", "client", "timeout", "url",
 			"pool", "retry", "feature", "endpoint", "auth", "metrics", "tags", "limits" };
 
-	@Param({ "flat", "dotted" })
+	@Param({ "flat", "dotted", "mixed" })
 	public String shape;
 
 	@Param({ "2000", "20000" })
@@ -90,7 +90,17 @@ public class EnvironmentControllerBenchmarks {
 
 	@Setup
 	public void setup() {
-		Map<String, Object> map = "flat".equals(this.shape) ? flat(this.keys) : dotted(this.keys);
+		Map<String, Object> map;
+		switch (this.shape) {
+			case "flat" -> map = flat(this.keys);
+			case "dotted" -> map = dotted(this.keys);
+			default -> {
+				// translation catalog with a handful of Spring style keys, no collisions
+				map = flat(this.keys - 20);
+				Map<String, Object> d = dotted(20);
+				map.putAll(d);
+			}
+		}
 		Environment environment = new Environment("app", "default");
 		environment.add(new PropertySource("bench", map));
 		this.controller = new EnvironmentController((application, profile, label) -> environment);
