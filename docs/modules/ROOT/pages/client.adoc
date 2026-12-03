@@ -298,8 +298,8 @@ spring:
             token-uri: https://auth.acme.com/oauth/token
 ----
 
-`spring-boot-starter-security-oauth2-client` is an optional dependency. The Config Client
-attaches the OAuth2 bearer-token interceptor only when that starter is on the classpath
+`spring-security-oauth2-client` is an optional dependency. The Config Client
+attaches the OAuth2 bearer-token interceptor only when it is on the classpath
 and `spring.cloud.config.oauth2.enabled=true`; otherwise the interceptor is skipped. This
 works for both the Config Data import flow (`spring.config.import=configserver:`) and the
 legacy bootstrap flow. By default the Config Client builds an
@@ -309,6 +309,28 @@ legacy bootstrap flow. By default the Config Client builds an
 `ClientHttpRequestInterceptor` itself (in the bootstrap registry via a
 `BootstrapRegistryInitializer` for the Config Data flow, or as a bean for the legacy
 bootstrap flow) and the default will step aside.
+
+NOTE: Add `org.springframework.security:spring-security-oauth2-client` rather than
+`spring-boot-starter-security-oauth2-client`. When only Spring Security is on the classpath,
+the Config Client reads the `spring.security.oauth2.client.*` properties itself (supporting
+the registration and provider properties that apply to the `client_credentials` grant), and
+Spring Boot's OAuth2 client auto-configuration is not involved. If the Boot starter is on your
+classpath, the Config Client uses Boot's own binding of those properties, but Spring Boot also
+sees the registration and applies its own web security (an `oauth2Login` filter chain) to
+your application. In that case, define your own `SecurityFilterChain` (or `SecurityWebFilterChain` for reactive applications) so that Boot's chain backs off.
+
+NOTE: The Config Client binds `spring.security.oauth2.client.*` itself and deliberately does not publish
+configuration metadata for these properties, to avoid duplicating (and conflicting with) the metadata
+from Spring Boot's OAuth2 client module. If Spring Boot's OAuth2 client module is not on the classpath, your
+IDE will therefore not offer auto-completion for them and may flag them as unknown. This does not affect
+the properties working at runtime.
+
+NOTE: The Config Client reads the `spring.cloud.config.oauth2.*` and `spring.security.oauth2.client.*` properties
+while it imports configuration from the Config Server, which happens before profile-specific properties are
+applied. Define them in `application.properties` / `application.yml` (or another location loaded at that point,
+such as `spring.config.additional-location`, environment variables or command line arguments), not in a
+profile-specific file such as `application-prod.properties` and not in a profile-activated document. Properties
+in those places are not visible to the Config Client when it builds its OAuth2 client.
 
 If you deploy your apps on Cloud Foundry, the best way to provide the password is through service credentials (such as in the URI, since it does not need to be in a config file).
 The following example works locally and for a user-provided service on Cloud Foundry named `configserver`:

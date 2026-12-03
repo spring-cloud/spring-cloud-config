@@ -19,6 +19,9 @@ package org.springframework.cloud.config.client.oauth2;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+
 import org.springframework.boot.bootstrap.ConfigurableBootstrapContext;
 import org.springframework.boot.context.properties.bind.BindHandler;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -77,6 +80,20 @@ public final class ConfigClientOAuth2Support {
 	 */
 	public static final boolean OAUTH2_CLIENT_IS_PRESENT = ClassUtils.isPresent(OAUTH2_INTERCEPTOR_CLASS, null);
 
+	/**
+	 * Fully-qualified class name of Spring Boot's OAuth2 client properties. When present
+	 * (for example because {@code spring-boot-starter-security-oauth2-client} is on the
+	 * classpath) Boot's own binding and mapping of
+	 * {@code spring.security.oauth2.client.*} is used.
+	 */
+	public static final String BOOT_OAUTH2_CLIENT_PROPERTIES_CLASS = "org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientProperties";
+
+	/**
+	 * Whether Spring Boot's OAuth2 client properties are on the classpath.
+	 */
+	public static final boolean BOOT_OAUTH2_CLIENT_IS_PRESENT = ClassUtils
+		.isPresent(BOOT_OAUTH2_CLIENT_PROPERTIES_CLASS, null);
+
 	private ConfigClientOAuth2Support() {
 	}
 
@@ -93,10 +110,29 @@ public final class ConfigClientOAuth2Support {
 	 */
 	public static void registerInterceptor(ConfigurableBootstrapContext bootstrapContext, Binder binder,
 			BindHandler bindHandler, ConfigClientRequestTemplateFactory factory) {
+		registerInterceptor(bootstrapContext, binder, bindHandler, factory,
+				LogFactory.getLog(ConfigClientOAuth2Support.class));
+	}
+
+	/**
+	 * Adds an OAuth2 interceptor to the given factory if Spring Security OAuth2 client is
+	 * available and {@code spring.cloud.config.oauth2.enabled=true}. Otherwise this is a
+	 * no-op.
+	 * @param bootstrapContext the bootstrap context used to look up overridable
+	 * collaborators
+	 * @param binder the binder used to read OAuth2 properties
+	 * @param bindHandler the bind handler (may be {@code null}) so encrypted or
+	 * placeholder values resolve consistently with the rest of the config client
+	 * @param factory the factory to add the interceptor to
+	 * @param log the log to report to. This runs before logging is initialized, so pass a
+	 * deferred log (see {@code DeferredLogFactory}) or messages will be lost
+	 */
+	public static void registerInterceptor(ConfigurableBootstrapContext bootstrapContext, Binder binder,
+			BindHandler bindHandler, ConfigClientRequestTemplateFactory factory, Log log) {
 		if (!OAUTH2_CLIENT_IS_PRESENT) {
 			return;
 		}
-		OAuth2InterceptorRegistrar.register(bootstrapContext, binder, bindHandler, factory);
+		OAuth2InterceptorRegistrar.register(bootstrapContext, binder, bindHandler, factory, log);
 	}
 
 	/**
@@ -111,7 +147,7 @@ public final class ConfigClientOAuth2Support {
 		}
 
 		static void register(ConfigurableBootstrapContext bootstrapContext, Binder binder, BindHandler bindHandler,
-				ConfigClientRequestTemplateFactory factory) {
+				ConfigClientRequestTemplateFactory factory, Log log) {
 			ConfigClientOAuth2Properties oauth2Properties = binder
 				.bind(ConfigClientOAuth2Properties.PREFIX, Bindable.of(ConfigClientOAuth2Properties.class), bindHandler)
 				.orElseGet(ConfigClientOAuth2Properties::new);
@@ -124,9 +160,9 @@ public final class ConfigClientOAuth2Support {
 			// default repository unnecessary.
 			OAuth2AuthorizedClientManager authorizedClientManager = bootstrapContext.getOrElseSupply(
 					OAuth2AuthorizedClientManager.class,
-					() -> buildAuthorizedClientManager(
-							bootstrapContext.getOrElseSupply(ClientRegistrationRepository.class,
-									() -> buildClientRegistrationRepository(binder, bindHandler))));
+					() -> buildAuthorizedClientManager(bootstrapContext.getOrElseSupply(
+							ClientRegistrationRepository.class, () -> buildClientRegistrationRepository(binder,
+									bindHandler, oauth2Properties.getClientRegistrationId(), log))));
 
 			// The client registration id is only required, and validated, when no
 			// resolver was registered in the bootstrap registry.
@@ -152,19 +188,22 @@ public final class ConfigClientOAuth2Support {
 			return clientRegistrationId;
 		}
 
-		static ClientRegistrationRepository buildClientRegistrationRepository(Binder binder, BindHandler bindHandler) {
-			OAuth2ClientProperties oauth2ClientProperties = binder
-				.bind("spring.security.oauth2.client", Bindable.of(OAuth2ClientProperties.class), bindHandler)
-				.orElseGet(OAuth2ClientProperties::new);
-			return buildClientRegistrationRepository(oauth2ClientProperties);
+		static ClientRegistrationRepository buildClientRegistrationRepository(Binder binder, BindHandler bindHandler,
+				String clientRegistrationId, Log log) {
+			if (BOOT_OAUTH2_CLIENT_IS_PRESENT) {
+				return BootOAuth2ClientRegistrations.build(binder, bindHandler);
+			}
+			ConfigClientOAuth2ClientProperties oauth2ClientProperties = binder
+				.bind(ConfigClientOAuth2ClientProperties.PREFIX, Bindable.of(ConfigClientOAuth2ClientProperties.class),
+						bindHandler)
+				.orElseGet(ConfigClientOAuth2ClientProperties::new);
+			return buildClientRegistrationRepository(oauth2ClientProperties, clientRegistrationId, log);
 		}
 
 		static ClientRegistrationRepository buildClientRegistrationRepository(
-				OAuth2ClientProperties oauth2ClientProperties) {
-			oauth2ClientProperties.afterPropertiesSet();
-			List<ClientRegistration> registrations = new ArrayList<>(
-					new OAuth2ClientPropertiesMapper(oauth2ClientProperties).asClientRegistrations().values());
-			return new InMemoryClientRegistrationRepository(registrations);
+				ConfigClientOAuth2ClientProperties oauth2ClientProperties, String clientRegistrationId, Log log) {
+			return new InMemoryClientRegistrationRepository(
+					oauth2ClientProperties.asClientRegistrations(clientRegistrationId, log));
 		}
 
 		static OAuth2AuthorizedClientManager buildAuthorizedClientManager(
@@ -185,6 +224,31 @@ public final class ConfigClientOAuth2Support {
 			OAuth2ClientHttpRequestInterceptor interceptor = new OAuth2ClientHttpRequestInterceptor(manager);
 			interceptor.setClientRegistrationIdResolver(resolver);
 			return interceptor;
+		}
+
+	}
+
+	/**
+	 * Holds every reference to Spring Boot's OAuth2 client properties. Loaded only when
+	 * {@link #BOOT_OAUTH2_CLIENT_IS_PRESENT}.
+	 */
+	static final class BootOAuth2ClientRegistrations {
+
+		private BootOAuth2ClientRegistrations() {
+		}
+
+		static ClientRegistrationRepository build(Binder binder, BindHandler bindHandler) {
+			OAuth2ClientProperties properties = binder
+				.bind(ConfigClientOAuth2ClientProperties.PREFIX, Bindable.of(OAuth2ClientProperties.class), bindHandler)
+				.orElseGet(OAuth2ClientProperties::new);
+			return build(properties);
+		}
+
+		static ClientRegistrationRepository build(OAuth2ClientProperties properties) {
+			properties.afterPropertiesSet();
+			List<ClientRegistration> registrations = new ArrayList<>(
+					new OAuth2ClientPropertiesMapper(properties).asClientRegistrations().values());
+			return new InMemoryClientRegistrationRepository(registrations);
 		}
 
 	}

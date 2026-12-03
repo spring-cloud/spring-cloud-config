@@ -257,7 +257,7 @@ public class ConfigServerConfigDataLocationResolver
 			ConfigClientRequestTemplateFactory factory = new ConfigClientRequestTemplateFactory(log,
 					context.get(ConfigClientProperties.class));
 			ConfigClientOAuth2Support.registerInterceptor(bootstrapContext, resolverContext.getBinder(),
-					getBindHandler(resolverContext), factory);
+					getBindHandler(resolverContext), factory, log);
 			return factory;
 		});
 
