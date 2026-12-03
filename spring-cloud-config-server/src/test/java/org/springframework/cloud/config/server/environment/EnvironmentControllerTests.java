@@ -245,6 +245,63 @@ class EnvironmentControllerTests {
 		assertThat(json).as("Wrong output: " + json).isEqualTo("{\"item\":\"a\",\"item_extra\":\"b\",\"items\":\"c\"}");
 	}
 
+	@Test
+	public void fewDottedKeysAmongManyFlatKeysAreNestedInJson() throws Exception {
+		Map<String, Object> map = new LinkedHashMap<String, Object>();
+		map.put("app.name", "x");
+		map.put("app.port", "1");
+		addFlatKeys(map, 20);
+		assertThat(json(map)).isEqualTo("{\"app\":{\"name\":\"x\",\"port\":\"1\"}," + flatFields(20) + "}");
+	}
+
+	@Test
+	public void fewDottedKeysAmongManyFlatKeysStayDottedWhenOneIsAPrefixInJson() throws Exception {
+		Map<String, Object> map = new LinkedHashMap<String, Object>();
+		map.put("hub.server.timeout.millis", "30000");
+		map.put("hub.server", "my.favorite.server");
+		addFlatKeys(map, 20);
+		assertThat(json(map))
+			.isEqualTo("{\"hub\":{\"server.timeout.millis\":\"30000\",\"server\":\"my.favorite.server\"},"
+					+ flatFields(20) + "}");
+	}
+
+	@Test
+	public void fewDottedKeysAmongManyFlatKeysStayDottedWhenAnArrayStartsAtTheNameInJson() throws Exception {
+		Map<String, Object> map = new LinkedHashMap<String, Object>();
+		map.put("a.b.c", "z");
+		map.put("a.b[0]", "x");
+		addFlatKeys(map, 20);
+		assertThat(json(map)).isEqualTo("{\"a\":{\"b.c\":\"z\",\"b\":[\"x\"]}," + flatFields(20) + "}");
+	}
+
+	@Test
+	public void dottedKeyThatExtendsAFlatKeyAmongManyFlatKeysStaysDottedInJson() throws Exception {
+		Map<String, Object> map = new LinkedHashMap<String, Object>();
+		map.put("flat_1.x", "y");
+		addFlatKeys(map, 20);
+		assertThat(json(map)).isEqualTo("{\"flat_1.x\":\"y\"," + flatFields(20) + "}");
+	}
+
+	private void addFlatKeys(Map<String, Object> map, int count) {
+		for (int i = 0; i < count; i++) {
+			map.put("flat_" + i, "v" + i);
+		}
+	}
+
+	private String flatFields(int count) {
+		StringBuilder fields = new StringBuilder();
+		for (int i = 0; i < count; i++) {
+			fields.append(i > 0 ? "," : "").append("\"flat_").append(i).append("\":\"v").append(i).append("\"");
+		}
+		return fields.toString();
+	}
+
+	private String json(Map<String, Object> map) throws Exception {
+		this.environment.add(new PropertySource("one", map));
+		when(this.repository.findOne("foo", "bar", null, false)).thenReturn(this.environment);
+		return this.controller.jsonProperties("foo", "bar", false).getBody();
+	}
+
 	@Test // gh-2423
 	public void propertyThatIsAlsoAPrefixInYamlWhenTheLongerKeyComesFirst() throws Exception {
 		Map<String, Object> map = new LinkedHashMap<String, Object>();

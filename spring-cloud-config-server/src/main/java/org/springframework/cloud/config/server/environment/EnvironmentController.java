@@ -75,6 +75,12 @@ public class EnvironmentController {
 
 	private static final Log LOG = LogFactory.getLog(EnvironmentController.class);
 
+	/**
+	 * When fewer than one key in this many has a dot or a bracket, {@code hasDottedKeys}
+	 * probes the prefixes of those keys instead of sorting all the keys.
+	 */
+	private static final int SPARSE_DELIMITED_KEYS_RATIO = 8;
+
 	private EnvironmentRepository repository;
 
 	private JsonMapper objectMapper;
@@ -291,15 +297,63 @@ public class EnvironmentController {
 
 	/**
 	 * Returns whether any key may have to stay dotted: a key is a prefix of another one,
-	 * or an array starts where a key continues with a dot. In sorted order a key is
-	 * directly followed by the keys it is a prefix of, so this finds out without scanning
-	 * every key for its prefixes.
+	 * or an array starts where a key continues with a dot. This is only a filter in front
+	 * of {@link #dottedKey(String, Set, Set)}, so it may return {@code true} when nothing
+	 * stays dotted, but never {@code false} when something does.
 	 */
 	private static boolean hasDottedKeys(Set<String> keys, Set<String> arrayContainers) {
-		if (!anyDelimiter(keys)) {
+		int delimited = countDelimitedKeys(keys);
+		if (delimited == 0) {
 			// No key can stay dotted without a dot or a bracket: skip the sort
 			return false;
 		}
+		if (delimited * SPARSE_DELIMITED_KEYS_RATIO < keys.size()) {
+			// Few delimited keys among many flat ones, like a catalog with a handful of
+			// Spring style keys: sorting every key costs more than probing the prefixes
+			// of the few delimited ones
+			return hasDelimitedPrefixKey(keys, arrayContainers);
+		}
+		return hasPrefixKey(keys, arrayContainers);
+	}
+
+	private static int countDelimitedKeys(Set<String> keys) {
+		int count = 0;
+		for (String key : keys) {
+			if (key.indexOf('.') >= 0 || key.indexOf('[') >= 0) {
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/**
+	 * Exact check, same condition as {@link #dottedKey(String, Set, Set)}: some key has a
+	 * dot or bracket delimited prefix that is another key, or an array container followed
+	 * by a dot. Cost grows with the number of delimiters in the keys.
+	 */
+	private static boolean hasDelimitedPrefixKey(Set<String> keys, Set<String> arrayContainers) {
+		for (String key : keys) {
+			for (int i = 1; i < key.length(); i++) {
+				char delimiter = key.charAt(i);
+				if (delimiter != '.' && delimiter != '[') {
+					continue;
+				}
+				String prefix = key.substring(0, i);
+				if (keys.contains(prefix) || (delimiter == '.' && arrayContainers.contains(prefix))) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Cheaper than probing when most keys are delimited. In sorted order a key is
+	 * directly followed by the keys it is a prefix of, so this finds out without scanning
+	 * every key for its prefixes. A prefix does not have to end at a delimiter, so this
+	 * can return {@code true} for flat keys like {@code item} and {@code item_extra}.
+	 */
+	private static boolean hasPrefixKey(Set<String> keys, Set<String> arrayContainers) {
 		TreeSet<String> sorted = new TreeSet<>(keys);
 		for (String key : sorted) {
 			String next = sorted.higher(key);
@@ -310,15 +364,6 @@ public class EnvironmentController {
 		for (String container : arrayContainers) {
 			String next = sorted.ceiling(container + ".");
 			if (next != null && next.startsWith(container + ".")) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private static boolean anyDelimiter(Set<String> keys) {
-		for (String key : keys) {
-			if (key.indexOf('.') >= 0 || key.indexOf('[') >= 0) {
 				return true;
 			}
 		}
