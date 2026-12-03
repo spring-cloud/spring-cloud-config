@@ -296,6 +296,10 @@ public class EnvironmentController {
 	 * every key for its prefixes.
 	 */
 	private static boolean hasDottedKeys(Set<String> keys, Set<String> arrayContainers) {
+		if (!anyDelimiter(keys)) {
+			// No key can stay dotted without a dot or a bracket: skip the sort
+			return false;
+		}
 		TreeSet<String> sorted = new TreeSet<>(keys);
 		for (String key : sorted) {
 			String next = sorted.higher(key);
@@ -306,6 +310,15 @@ public class EnvironmentController {
 		for (String container : arrayContainers) {
 			String next = sorted.ceiling(container + ".");
 			if (next != null && next.startsWith(container + ".")) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean anyDelimiter(Set<String> keys) {
+		for (String key : keys) {
+			if (key.indexOf('.') >= 0 || key.indexOf('[') >= 0) {
 				return true;
 			}
 		}

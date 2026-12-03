@@ -233,6 +233,18 @@ class EnvironmentControllerTests {
 			.isEqualTo("{\"hub\":{\"server\":\"my.favorite.server\",\"server.timeout.millis\":\"30000\"}}");
 	}
 
+	@Test
+	public void keysWithoutDotsOrBracketsThatShareAPrefixStayFlatInJson() throws Exception {
+		Map<String, Object> map = new LinkedHashMap<String, Object>();
+		map.put("item", "a");
+		map.put("item_extra", "b");
+		map.put("items", "c");
+		this.environment.add(new PropertySource("one", map));
+		when(this.repository.findOne("foo", "bar", null, false)).thenReturn(this.environment);
+		String json = this.controller.jsonProperties("foo", "bar", false).getBody();
+		assertThat(json).as("Wrong output: " + json).isEqualTo("{\"item\":\"a\",\"item_extra\":\"b\",\"items\":\"c\"}");
+	}
+
 	@Test // gh-2423
 	public void propertyThatIsAlsoAPrefixInYamlWhenTheLongerKeyComesFirst() throws Exception {
 		Map<String, Object> map = new LinkedHashMap<String, Object>();
