@@ -1008,11 +1008,16 @@ class NegatedProfileYamlDocumentS3ConfigFile extends YamlS3ConfigFile {
 	public String getName() {
 		// This document is matched by evaluating a complex/negated on-profile
 		// expression rather than an exact profile name, so it isn't looked up by a
-		// profile-suffixed key. Suffix the name with the active profiles anyway so it
-		// never collides with the plain, non-profile-specific source's name (which
-		// would otherwise cause one to silently replace the other on the client).
+		// profile-suffixed key. Naming it after the requested profiles alone is not
+		// enough to keep it distinct: for a single requested profile that is the
+		// same name as the single-profile document (or profile-specific file), and
+		// with no requested profiles it is the same name as the plain,
+		// non-profile-specific source. The client keeps one property source per
+		// name, so either collision silently drops one of the sources. Mark the
+		// name as coming from a profile expression so it never collides.
 		String suffix = String.join(",", allProfiles);
-		return suffix.isEmpty() ? super.getName() : super.getName() + "-" + suffix;
+		String name = suffix.isEmpty() ? super.getName() : super.getName() + "-" + suffix;
+		return name + " (profile expression)";
 	}
 
 }
