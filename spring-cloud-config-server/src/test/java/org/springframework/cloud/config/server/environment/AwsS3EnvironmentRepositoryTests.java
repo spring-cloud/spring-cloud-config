@@ -417,6 +417,26 @@ public class AwsS3EnvironmentRepositoryTests {
 	}
 
 	@Test
+	public void negatedProfileDocumentNameDoesNotCollideWithSingleProfileDocument() {
+		// With a single requested profile, the negated document used to get the
+		// same name as the single-profile document ("s3:foo-profile1"), so the
+		// client, which keeps one property source per name, lost one of them.
+		putFiles("foo.yml", "spring.config.activate.on-profile: profile1\nfixture.document: profile1\n---\n"
+				+ "spring.config.activate.on-profile: \"!other\"\nfixture.negated: not-other\n---\n"
+				+ "fixture.unprofiled: always\n");
+
+		final Environment env = envRepo.findOne("foo", "profile1", null);
+		List<PropertySource> propertySources = env.getPropertySources();
+
+		assertThat(propertySources).extracting(PropertySource::getName).doesNotHaveDuplicates()
+				.contains("s3:foo-profile1", "s3:foo-profile1 (profile expression)", "s3:foo");
+		assertThat(propertySources)
+				.anySatisfy(ps -> assertThat(ps.getSource().get("fixture.document")).isEqualTo("profile1"))
+				.anySatisfy(ps -> assertThat(ps.getSource().get("fixture.negated")).isEqualTo("not-other"))
+				.anySatisfy(ps -> assertThat(ps.getSource().get("fixture.unprofiled")).isEqualTo("always"));
+	}
+
+	@Test
 	public void negatedProfileDocumentIncludedWhenProfileNotActive_ApplicationDirVariant() throws IOException {
 		Resource resource = new ClassPathResource("awss3/application-with-negated-profile.yaml");
 		String yamlString = new String(Files.readAllBytes(Paths.get(resource.getURI())));
