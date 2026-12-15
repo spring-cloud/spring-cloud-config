@@ -41,6 +41,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.test.web.servlet.setup.StandaloneMockMvcBuilder;
+import org.springframework.util.PlaceholderResolutionException;
 import org.springframework.web.util.pattern.PathPatternParser;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -127,6 +128,25 @@ class EnvironmentControllerTests {
 		assertThat(a).containsOnlyKeys("b");
 		Map<String, Object> b = (Map<String, Object>) a.get("b");
 		assertThat(b).containsOnlyKeys("c").containsEntry("c", "bar");
+	}
+
+	@Test
+	public void unresolvableNestedPlaceholderExplainsTheFailure() throws Exception {
+		Map<String, Object> map = new LinkedHashMap<String, Object>();
+		map.put("nested", "${MISSING}");
+		map.put("value", "${nested}");
+		this.environment.add(new PropertySource("one", map));
+		when(this.repository.findOne("foo", "bar", null, false)).thenReturn(this.environment);
+
+		assertThatThrownBy(() -> this.controller.yaml("foo", "bar", true))
+			.isInstanceOf(PlaceholderResolutionException.class)
+			.satisfies((e) -> {
+				var response = this.controller.unresolvablePlaceholder((PlaceholderResolutionException) e);
+				assertThat(response.getStatusCode().value()).isEqualTo(400);
+				assertThat(response.getBody()).contains("'MISSING'")
+					.contains("resolvePlaceholders=false")
+					.contains("ignore-unresolvable-nested-placeholders");
+			});
 	}
 
 	@Test
