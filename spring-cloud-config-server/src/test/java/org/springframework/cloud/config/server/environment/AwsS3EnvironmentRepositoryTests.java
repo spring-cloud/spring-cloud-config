@@ -218,6 +218,27 @@ public class AwsS3EnvironmentRepositoryTests {
 	}
 
 	@Test
+	public void negatedProfileDocumentDoesNotCollideWithSingleProfileDocument() {
+		putFiles("test-service.yml", """
+				spring.config.activate.on-profile: qa54-nspace23-docker
+				fixture.document: qa54-nspace23
+				---
+				spring.config.activate.on-profile: "!qa56-nspace30-docker"
+				fixture.negated: not-qa56-nspace30
+				---
+				fixture.unprofiled: always
+				""");
+
+		final Environment env = envRepo.findOne("test-service", "qa54-nspace23-docker", null);
+
+		List<PropertySource> propertySources = env.getPropertySources();
+		assertThat(propertySources.stream().anyMatch(ps -> ps.getSource().containsKey("fixture.document"))).isTrue();
+		assertThat(propertySources.stream().anyMatch(ps -> ps.getSource().containsKey("fixture.negated"))).isTrue();
+		assertThat(propertySources.stream().anyMatch(ps -> ps.getSource().containsKey("fixture.unprofiled"))).isTrue();
+		assertThat(propertySources.stream().map(PropertySource::getName)).doesNotHaveDuplicates();
+	}
+
+	@Test
 	public void negatedProfileDocumentExcludedWhenProfileIsActive() throws IOException {
 		Resource resource = new ClassPathResource("awss3/application-with-negated-profile.yaml");
 		String yamlString = new String(Files.readAllBytes(Paths.get(resource.getURI())));

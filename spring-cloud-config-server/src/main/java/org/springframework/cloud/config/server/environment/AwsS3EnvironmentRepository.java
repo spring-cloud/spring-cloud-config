@@ -968,6 +968,11 @@ class S3ConfigFileFromKey extends S3ConfigFile {
 
 class NegatedProfileYamlDocumentS3ConfigFile extends YamlS3ConfigFile {
 
+	// Deliberately not "s3:" like every other S3 property source, so this name can
+	// never equal one of theirs whatever the application or profile names are.
+	// This is only used for profile documents which are activated via an expression.
+	static final String NAME_PREFIX = "s3-expressions:";
+
 	private final String[] allProfiles;
 
 	NegatedProfileYamlDocumentS3ConfigFile(String application, String label, String bucketName,
@@ -1007,12 +1012,13 @@ class NegatedProfileYamlDocumentS3ConfigFile extends YamlS3ConfigFile {
 	@Override
 	public String getName() {
 		// This document is matched by evaluating a complex/negated on-profile
-		// expression rather than an exact profile name, so it isn't looked up by a
-		// profile-suffixed key. Suffix the name with the active profiles anyway so it
-		// never collides with the plain, non-profile-specific source's name (which
-		// would otherwise cause one to silently replace the other on the client).
+		// expression rather than an exact profile name. Every other S3 property source
+		// is named "s3:<app>[-<profile>]", so use a different prefix: no application
+		// or profile name can then make this name equal another source's name, which
+		// would cause one to silently replace the other on the client.
 		String suffix = String.join(",", allProfiles);
-		return suffix.isEmpty() ? super.getName() : super.getName() + "-" + suffix;
+		String name = super.getName().substring("s3:".length());
+		return NAME_PREFIX + name + (suffix.isEmpty() ? "" : "-" + suffix);
 	}
 
 }
