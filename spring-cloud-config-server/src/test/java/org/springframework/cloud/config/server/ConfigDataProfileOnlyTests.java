@@ -88,6 +88,7 @@ public class ConfigDataProfileOnlyTests {
 				Environment.class);
 		Environment environment = response.getBody();
 		assertThat(environment.getPropertySources()).isNotEmpty();
+		assertThat(environment.getPropertySources().size()).isEqualTo(3);
 		assertThat(environment.getPropertySources().stream().anyMatch(p -> p.getName().contains("application-dev")))
 			.isTrue();
 	}

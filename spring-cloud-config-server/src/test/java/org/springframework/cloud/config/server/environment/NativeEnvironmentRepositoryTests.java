@@ -87,6 +87,50 @@ public class NativeEnvironmentRepositoryTests {
 	}
 
 	@Test
+	public void defaultOnlyDoesNotExpandProfiles() {
+		this.repository.setSearchLocations("classpath:/test/default-first/");
+
+		Environment environment = this.repository.findOne("app", "default", null);
+
+		assertThat(environment.getPropertySources()).extracting(PropertySource::getName)
+			.containsExactly("classpath:/test/default-first/application.yml");
+	}
+
+	@Test
+	public void defaultFirstExpandsProfileInclude() {
+		this.repository.setSearchLocations("classpath:/test/default-first/");
+
+		Environment environment = this.repository.findOne("app", "default,other", null);
+
+		assertThat(environment.getPropertySources()).extracting(PropertySource::getName)
+			.contains("classpath:/test/default-first/application-shared.yml");
+	}
+
+	@Test
+	public void defaultFirstExpandsProfileGroupsTransitively() {
+		this.repository.setSearchLocations("classpath:/test/default-first/");
+
+		Environment environment = this.repository.findOne("app", "default,prod", null);
+
+		assertThat(environment.getPropertySources()).extracting(PropertySource::getName)
+			.contains("classpath:/test/default-first/application-prod.yml",
+					"classpath:/test/default-first/application-prodextra.yml",
+					"classpath:/test/default-first/application-nested.yml");
+	}
+
+	@Test
+	public void defaultFirstMatchesDefaultLast() {
+		this.repository.setSearchLocations("classpath:/test/default-first/");
+
+		Environment defaultFirst = this.repository.findOne("app", "default,prod", null);
+		Environment defaultLast = this.repository.findOne("app", "prod,default", null);
+
+		assertThat(defaultFirst.getPropertySources()).extracting(PropertySource::getName)
+			.containsExactlyInAnyOrderElementsOf(
+					defaultLast.getPropertySources().stream().map(PropertySource::getName).toList());
+	}
+
+	@Test
 	public void ignoresExistingProfile() {
 		System.setProperty("spring.profiles.active", "cloud");
 		Environment environment = this.repository.findOne("foo", "main", "master");
