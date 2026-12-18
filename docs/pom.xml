@@ -90,6 +90,15 @@
 								<artifactId>micrometer-docs-generator</artifactId>
 								<version>${micrometer-docs-generator.version}</version>
 								<type>jar</type>
+								<!-- spring-cloud-build-docs' jar-with-dependencies already bundles a
+									 matched logback pair; the generator's own logback-classic 1.2.x
+									 conflicts with it and causes an intermittent NoSuchMethodError. -->
+								<exclusions>
+									<exclusion>
+										<groupId>ch.qos.logback</groupId>
+										<artifactId>logback-classic</artifactId>
+									</exclusion>
+								</exclusions>
 							</dependency>
 						</dependencies>
 					</plugin>
