@@ -778,6 +778,11 @@ class S3ConfigFileFromKey extends S3ConfigFile {
  */
 class MultiDocumentYamlS3ConfigFile extends S3ConfigFile {
 
+	// Deliberately not "s3:" like every other S3 property source, so this name can
+	// never equal one of theirs whatever the application or profile names are.
+	// This is only used for profile documents which are activated via an expression.
+	static final String NAME_PREFIX = "s3-expressions:";
+
 	private static final List<String> ACTIVATION_PROPERTIES = List.of("spring.config.activate.on-profile",
 			"spring.config.activate.onProfile");
 
@@ -846,11 +851,13 @@ class MultiDocumentYamlS3ConfigFile extends S3ConfigFile {
 			return createPropertySourceName(this.application, expressions.get(0));
 		}
 		// A document matched by a complex or negated expression is named after the
-		// requested profiles, so that its name never collides with the one of the
-		// document that applies to every profile
+		// requested profiles and gets a prefix no other S3 property source uses, so
+		// that its name never collides with another source's name (which would make
+		// one silently replace the other on the client)
 		String suffix = String.join(",", profiles);
-		return suffix.isEmpty() ? createPropertySourceName(this.application, null)
-				: createPropertySourceName(this.application, suffix);
+		String name = createPropertySourceName(this.application, suffix.isEmpty() ? null : suffix)
+			.substring("s3:".length());
+		return NAME_PREFIX + name;
 	}
 
 	/**

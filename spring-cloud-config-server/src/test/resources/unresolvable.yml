@@ -1,0 +1,5 @@
+greeting: hello
+app:
+  name: ${missing.key}
+direct: ${missing.key}
+nested: ${app.name}
