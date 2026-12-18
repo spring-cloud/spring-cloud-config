@@ -43,6 +43,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.PlaceholderResolutionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -429,6 +430,17 @@ public class EnvironmentController {
 	@ExceptionHandler(RepositoryException.class)
 	public void noSuchLabel(HttpServletResponse response) throws IOException {
 		response.sendError(HttpStatus.NOT_FOUND.value());
+	}
+
+	@ExceptionHandler(PlaceholderResolutionException.class)
+	public ResponseEntity<String> unresolvablePlaceholder(PlaceholderResolutionException e) {
+		// Only the placeholder name is reported, not the values, which may be sensitive
+		String message = "Could not resolve placeholder '" + e.getPlaceholder() + "'. It is referenced, directly or"
+				+ " through another property, by a value in the requested environment. Define the property,"
+				+ " use resolvePlaceholders=false, or set"
+				+ " spring.cloud.config.server.ignore-unresolvable-nested-placeholders=true.";
+		LOG.warn(message + " Cause: " + e.getMessage());
+		return new ResponseEntity<>(message, getHttpHeaders(MediaType.TEXT_PLAIN), HttpStatus.BAD_REQUEST);
 	}
 
 	@ExceptionHandler(IllegalArgumentException.class)

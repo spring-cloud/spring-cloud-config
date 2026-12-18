@@ -112,4 +112,24 @@ public class NativeConfigServerIntegrationTests {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
 	}
 
+	@Test
+	public void unresolvableNestedPlaceholderReturns400WithExplanation() {
+		for (String format : new String[] { "yml", "json" }) {
+			ResponseEntity<String> response = new TestRestTemplate()
+				.getForEntity("http://localhost:" + this.port + "/unresolvable-default." + format, String.class);
+			assertThat(response.getStatusCode()).as(format).isEqualTo(HttpStatus.BAD_REQUEST);
+			assertThat(response.getBody()).as(format)
+				.contains("Could not resolve placeholder 'missing.key'")
+				.contains("resolvePlaceholders=false");
+		}
+	}
+
+	@Test
+	public void unresolvableNestedPlaceholderIsLeftAloneWhenNotResolving() {
+		ResponseEntity<String> response = new TestRestTemplate().getForEntity(
+				"http://localhost:" + this.port + "/unresolvable-default.yml?resolvePlaceholders=false", String.class);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getBody()).contains("nested: ${app.name}");
+	}
+
 }
