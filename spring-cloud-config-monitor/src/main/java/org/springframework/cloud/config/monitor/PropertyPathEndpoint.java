@@ -55,6 +55,7 @@ public class PropertyPathEndpoint {
 	 */
 	static final String MONITOR_PATH = "${spring.cloud.config.server.monitor.endpoint.path:${spring.cloud.config.monitor.endpoint.path:}}/monitor";
 
+
 	private static Log log = LogFactory.getLog(PropertyPathEndpoint.class);
 
 	private final PropertyPathNotificationExtractor extractor;
